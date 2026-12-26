@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/charmbracelet/log"
 	clabconstants "github.com/srl-labs/containerlab/constants"
 	clabnodes "github.com/srl-labs/containerlab/nodes"
 	clabtypes "github.com/srl-labs/containerlab/types"
@@ -17,8 +18,9 @@ import (
 var kindNames = []string{"openwrt"}
 
 const (
-	generateable     = true
-	generateIfFormat = "eth%d"
+	generateable          = true
+	generateIfFormat      = "eth%d"
+	startupConfigFileName = "startup-config"
 )
 
 // Register registers the node in the NodeRegistry.
@@ -56,5 +58,30 @@ func (n *vrOpenWrt) PreDeploy(_ context.Context, params *clabnodes.PreDeployPara
 	// Ensure the overlay directory exists
 	clabutils.CreateDirectory(filepath.Join(n.Cfg.LabDir, "overlay"),
 		clabconstants.PermissionsOpen)
+	return nil
+}
+
+func (n *vrOpenWrt) PostDeploy(ctx context.Context, _ *clabnodes.PostDeployParams) error {
+	log.FromContext(ctx).Infof("Running postdeploy actions for OpenWRT '%s' node", n.Cfg.ShortName)
+
+	n.CopyStartupConfig(ctx)
+
+	return nil
+}
+
+func (n *vrOpenWrt) CopyStartupConfig(ctx context.Context) error {
+	if n.Cfg.StartupConfig == "" {
+		return nil
+	}
+
+	log.FromContext(ctx).Infof("Copying startup-config to node '%s'", n.Cfg.ShortName)
+
+	destConfigFile := filepath.Join(n.Cfg.LabDir, "overlay", startupConfigFileName)
+	err := clabutils.CopyFile(ctx, n.Cfg.StartupConfig, destConfigFile, clabconstants.PermissionsFileDefault)
+
+	if err != nil {
+		return fmt.Errorf("failed to write startup-config file for node %q: %w", n.Cfg.ShortName, err)
+	}
+
 	return nil
 }
